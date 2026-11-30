@@ -1,0 +1,17 @@
+create extension if not exists pgcrypto with schema extensions;
+create table public.raffles(id uuid primary key default gen_random_uuid(), created_at timestamptz default now(), winner integer check(winner between 0 and 99));
+create unique index one_open_raffle on public.raffles ((true)) where winner is null;
+create table public.entries(raffle_id uuid references public.raffles(id), number integer check(number between 0 and 99), name text not null, contact text not null, primary key(raffle_id,number));
+create table public.admins(id uuid primary key references auth.users(id));
+alter table public.raffles enable row level security;
+alter table public.entries enable row level security;
+alter table public.admins enable row level security;
+revoke all on public.raffles,public.entries,public.admins from anon,authenticated;
+insert into public.raffles default values;
+create function public.raffle_state() returns jsonb language sql security definer set search_path='' as $$ select jsonb_build_object('id',r.id,'winner',r.winner,'numbers',coalesce((select jsonb_agg(e.number order by e.number) from public.entries e where e.raffle_id=r.id),'[]'::jsonb)) from public.raffles r order by r.created_at desc limit 1 $$;
+create function public.register_number(rid uuid,num integer,person text,contact_info text) returns void language plpgsql security definer set search_path='' as $$ begin perform 1 from public.raffles where id=rid and winner is null for update; if not found then raise exception 'Sorteo cerrado'; end if; if num is null or num not between 0 and 99 or person is null or contact_info is null or length(trim(person)) not between 1 and 120 or length(trim(contact_info)) not between 1 and 200 then raise exception 'Datos inválidos'; end if; insert into public.entries values(rid,num,trim(person),trim(contact_info)); end $$;
+create function public.draw_raffle(rid uuid) returns void language plpgsql security definer set search_path='' as $$ declare b integer; begin if not exists(select 1 from public.admins where id=auth.uid()) then raise exception 'Solo administrador'; end if; perform 1 from public.raffles where id=rid and winner is null for update; if not found then raise exception 'Sorteo cerrado'; end if; if (select count(*) from public.entries where raffle_id=rid)<>100 then raise exception 'Faltan números'; end if; loop b:=get_byte(extensions.gen_random_bytes(1),0); exit when b<200; end loop; update public.raffles set winner=b%100 where id=rid; end $$;
+create function public.new_raffle() returns void language plpgsql security definer set search_path='' as $$ begin if not exists(select 1 from public.admins where id=auth.uid()) then raise exception 'Solo administrador'; end if; insert into public.raffles default values; end $$;
+revoke execute on function public.raffle_state(),public.register_number(uuid,integer,text,text),public.draw_raffle(uuid),public.new_raffle() from public;
+grant execute on function public.raffle_state(),public.register_number(uuid,integer,text,text) to anon,authenticated;
+grant execute on function public.draw_raffle(uuid),public.new_raffle() to authenticated;
