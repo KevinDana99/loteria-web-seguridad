@@ -1,2 +1,10 @@
 @import 'tailwindcss';
 body{background:#10131c;color:#f4f5fa;font-family:system-ui,sans-serif}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}input{background:#202638;border:1px solid #41495c;border-radius:8px;padding:12px;width:100%}
+@keyframes number-fade-in{from{filter:opacity(0)}to{filter:opacity(1)}}
+.number-fade-in{animation:number-fade-in 300ms ease-out both}
+@media (prefers-reduced-motion:reduce){.number-fade-in{animation:none}}
+@keyframes toast-in{from{opacity:0;transform:translateY(-12px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+.toast-in{animation:toast-in 300ms ease-out both}
+@keyframes skeleton-pulse{0%,100%{opacity:.4}50%{opacity:.8}}
+.skeleton{display:block;background:#475569;animation:skeleton-pulse 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.toast-in,.skeleton{animation:none}}

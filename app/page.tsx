@@ -1,12 +1,32 @@
-'use client';
-import {useEffect,useState} from 'react';
-import {createClient} from '@supabase/supabase-js';
+import {Suspense} from 'react';
+import RaffleClient,{type RaffleState} from './raffle-client';
+
+export const dynamic='force-dynamic';
+
+async function getRaffleState():Promise<RaffleState>{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if(!url||!key)throw new Error('Falta configurar Supabase.');
+
+  const response=await fetch(`${url}/rest/v1/rpc/raffle_state`,{
+    method:'POST',
+    headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
+    body:'{}',
+    cache:'no-store',
+  });
+  if(!response.ok)throw new Error('No se pudo cargar el sorteo.');
+  return response.json();
+}
+
+function NumberGridSkeleton(){
+  return <main className="mx-auto max-w-3xl space-y-6 p-5 sm:p-10"><header><p className="text-sm tracking-widest text-emerald-400">SORTEO DIGITAL</p><h1 className="text-4xl font-bold">Sorteo Sindicato SUPCAPRA</h1><p className="text-slate-400">Elegí un número del 00 al 99.</p></header><section aria-live="polite" aria-busy="true" aria-label="Cargando números" className="rounded-2xl bg-slate-800 p-5"><div className="flex items-center justify-between"><span className="skeleton h-5 w-36 rounded"/><span className="skeleton h-5 w-12 rounded"/></div><div className="skeleton my-4 h-2 w-full rounded-full"/><div className="grid grid-cols-5 gap-2 sm:grid-cols-10">{Array.from({length:30},(_,i)=><span key={i} aria-hidden="true" className="skeleton aspect-square rounded-md"/>)}</div><span className="sr-only">Cargando números vendidos…</span></section></main>;
+}
+
+async function Raffle(){
+  const state=await getRaffleState();
+  return <RaffleClient initialState={state}/>;
+}
+
 export default function Page(){
-const [db]=useState(()=>createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!));
-const [state,S]=useState<{id:string,numbers:number[],winner:number|null}|null>(null),[selected,N]=useState<number|null>(null),[name,A]=useState(''),[contact,C]=useState(''),[msg,M]=useState(''),[busy,B]=useState(false),[spin,T]=useState<number|null>(null),[email,E]=useState('');
-async function refresh(){const {data,error}=await db.rpc('raffle_state');if(error)M(error.message);else S(data)}
-useEffect(()=>{refresh();const t=setInterval(refresh,3000);return()=>clearInterval(t)},[]);
-const fmt=(n:number)=>String(n).padStart(2,'0');
-async function act(fn:string,args:object){B(true);M('');try{const {error}=await db.rpc(fn,args);if(error)throw error;await refresh();return true}catch(e:any){M(e.message);return false}finally{B(false)}}
-async function draw(){const timer=setInterval(()=>T(Math.floor(Math.random()*100)),75);await act('draw_raffle',{rid:state!.id});clearInterval(timer);T(null)}
-return <main className="max-w-3xl mx-auto p-5 sm:p-10 space-y-6"><header><p className="text-emerald-400 tracking-widest text-sm">SORTEO DIGITAL</p><h1 className="text-4xl font-bold">Tu número, tu suerte.</h1><p className="text-slate-400">Elegí un número del 00 al 99.</p></header><section className="bg-slate-800 rounded-2xl p-5"><div className="flex justify-between"><span>Números registrados</span><b>{state?.numbers.length??0}/100</b></div><div className="h-2 bg-slate-700 rounded-full my-4"><div className="h-full bg-emerald-400 rounded-full" style={{width:`${state?.numbers.length??0}%`}}/></div><div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{Array.from({length:100},(_,i)=><button key={i} disabled={!state||state.numbers.includes(i)||state.winner!==null||busy} onClick={()=>N(i)} className={`aspect-square rounded-md text-base font-bold ${state?.winner===i?'!opacity-100 bg-amber-400 text-black':state?.numbers.includes(i)?'bg-slate-600':selected===i?'bg-emerald-400 text-black':'bg-slate-900 text-emerald-300'}`}>{fmt(i)}</button>)}</div></section>{selected!==null&&state?.winner===null&&<form className="space-y-3 bg-slate-800 p-5 rounded-2xl" onSubmit={async e=>{e.preventDefault();if(await act('register_number',{rid:state.id,num:selected,person:name,contact_info:contact})){N(null);A('');C('');M('Número registrado correctamente.')}}}><h2 className="font-bold">Registrar número {fmt(selected)}</h2><input required maxLength={120} placeholder="Nombre" value={name} onChange={e=>A(e.target.value)}/><input required maxLength={200} placeholder="Teléfono o email" value={contact} onChange={e=>C(e.target.value)}/><button disabled={busy} className="bg-emerald-400 text-black rounded-lg p-3 font-bold w-full">Confirmar número</button></form>}{(spin!==null||state?.winner!=null)&&<div className="text-center p-6 bg-slate-800 rounded-2xl"><p>Número ganador</p><strong className="text-6xl text-amber-400">{fmt(spin??state!.winner!)}</strong></div>}<button disabled={busy||state?.numbers.length!==100||state.winner!==null} onClick={draw} className="w-full bg-emerald-400 text-black rounded-xl p-4 font-bold">Sortear (administrador)</button><p role="status">{msg}</p><details className="text-slate-400"><summary>Acceso administrador</summary><form className="space-y-2 mt-3" onSubmit={async e=>{e.preventDefault();const {error}=await db.auth.signInWithOtp({email,options:{shouldCreateUser:false}});M(error?.message??'Revisá tu correo.')}}><input type="email" required value={email} onChange={e=>E(e.target.value)} placeholder="Email administrador"/><button>Enviar enlace de acceso</button></form><button onClick={()=>act('new_raffle',{})}>Crear nuevo sorteo</button></details></main>}
+  return <Suspense fallback={<NumberGridSkeleton/>}><Raffle/></Suspense>;
+}
