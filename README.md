@@ -1,4 +1,7 @@
-# Sorteo digital
+# Sorteo digital SUPCAPRA — v1.0.0
+
+Primera versión estable de la aplicación de sorteo, con registro de compradores, consulta de números vendidos, administración protegida y soporte PWA.
+
 1. Crear proyecto Supabase y ejecutar schema.sql una sola vez en SQL Editor.
 2. Crear usuario administrador en Authentication > Users. Insertar su UUID: `insert into public.admins values ('UUID');`.
 3. Configurar Site URL y redirects de Auth para localhost:3000 y producción.
